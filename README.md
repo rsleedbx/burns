@@ -6,8 +6,8 @@ Code tools for Claude Code that keep a codebase modular as it grows: **B**lackbo
 | Skill | Job |
 |---|---|
 | [seams](skills/seams/SKILL.md) | Where code belongs: a concern spread over several files, and the module that should own it. Hook after each edit, check before each commit |
-| [reuse](skills/reuse/SKILL.md) | `find` before writing: the functions, scripts and skills across your repos that already do the job. Vendored copies (`vendor add/sync`) |
-| [nodup](skills/nodup/SKILL.md) | Catches a copy as it is written (hook before each edit), and a report of the copies already there |
+| [reuse](skills/reuse/SKILL.md) | `find` before writing: the functions, scripts and skills across your repos that already do the job. Vendored copies (`vendor add/sync`). A repo's toolbox: one default tool per job (`toolbox`) |
+| [nodup](skills/nodup/SKILL.md) | Catches a copy as it is written (hook before each edit), a report of the copies already there, and a daily review of merged PRs (`review`) |
 | [blackbox](skills/blackbox/SKILL.md) | A map of a repo at a git ref: inputs, outputs, controls, limits, REST calls, call graph, schedules; who reads or writes a name |
 
 How they fit together, the tools each uses, where the data lives and what each hook covers: [CODE-TOOLS.md](CODE-TOOLS.md).

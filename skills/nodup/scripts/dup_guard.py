@@ -57,7 +57,8 @@ def index_for(root: Path | None) -> dict[str, Any]:
         name = ri.remember_repo(root)  # any repo you edit in is indexed from now on (not a monorepo)
         if name is None:
             return data
-        data["repos"][str(root)] = {"name": name, "indexed_at": ri.now(), "rows": ri.index_repo(name, root)}
+        data["repos"][str(root)] = {"name": name, "indexed_at": ri.now(), "rows": ri.index_repo(name, root),
+                                    **ri.checkout_meta(root)}   # its clone, so a worktree's copy isn't a match
         ri.CACHE.mkdir(parents=True, exist_ok=True)
         ri.INDEX.write_text(json.dumps(data))
     elif ri.age_hours(data) > 24:
@@ -66,6 +67,24 @@ def index_for(root: Path | None) -> dict[str, Any]:
                           "index"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     return data
+
+
+_PREPARED: dict[tuple[str, str, int], tuple[dict[str, Any], list[ri.Row], dict[str, Any]]] = {}
+
+
+def prepared(root: Path | None) -> tuple[dict[str, Any], list[ri.Row], dict[str, Any]]:
+    """(index, its function rows, their idf table) for root, worked out once per index file version: the commit
+    check and the review ask matches() for many files."""
+    def key() -> tuple[str, str, int]:
+        return str(root), str(ri.INDEX), ri.INDEX.stat().st_mtime_ns if ri.INDEX.exists() else 0
+    k = key()
+    if k not in _PREPARED:
+        data = index_for(root)   # may add root to the index file
+        rows = ri.all_rows(data)
+        _PREPARED.clear()
+        k = key()
+        _PREPARED[k] = (data, rows, ri.idf_table(rows))
+    return _PREPARED[k]
 
 
 def approved_pairs() -> set[tuple[str, str]]:
@@ -114,12 +133,16 @@ def repo_guard(event: dict[str, Any], path: Path) -> str:
     return ""
 
 
-def matches(root: Path | None, rel: str, path: Path, old: str, text: str) -> tuple[list[str], list[list[str]]]:
+def matches(root: Path | None, rel: str, path: Path, old: str, text: str, use_judge: bool = True,
+            overlay: dict[str, str] | None = None) -> tuple[list[str], list[list[str]]]:
     """The functions a change (old -> text of rel) adds that are like existing code: (one line each for Claude, the
     [new, existing] pairs). The rule's matches the judge keeps, near misses it calls duplicate, neighbours by meaning
-    whose top verdict is duplicate; the judge's drops are logged to judged-out.jsonl. The edit hook (pre) and the
-    commit check (seams' commit_check.py) both ask this. A recorded vendored copy equal to its master is a copy on
-    purpose (`vendor add`/`sync`), so nothing in it is a match."""
+    whose top verdict is duplicate; the judge's drops are logged to judged-out.jsonl. The edit hook (pre), the
+    commit check (seams' commit_check.py) and the review of merged PRs (review.py) ask this. A recorded vendored copy
+    equal to its master is a copy on purpose (`vendor add`/`sync`), so nothing in it is a match; nor is the same
+    file in another checkout of the clone (a worktree). use_judge=False: the rule's matches only (no judge, no
+    neighbours by meaning). overlay: files of root's repo newer than the index (rel -> text, '' when deleted), such
+    as a merged PR's files when the checkout is behind: their rows in the clone are replaced with these."""
     copy = vendor.copy_record(root, rel)
     master = vendor.master_path(copy) if copy else None
     if master and master.is_file() and vendor.digest(text) == vendor.digest(master.read_text(errors="replace")):
@@ -127,16 +150,22 @@ def matches(root: Path | None, rel: str, path: Path, old: str, text: str) -> tup
     added = ri.added_functions(old, text, rel)
     if not added:
         return [], []
-    rows = ri.all_rows(index_for(root))
-    idf = ri.idf_table(rows)
+    data, rows, idf = prepared(root)
+    clone = ri.in_clone(data, root, rel)
+    stale = {rel} | set(overlay or {})
+    rows = [r for r in rows if not (r["path"] in stale and r["root"] in clone)]
+    if overlay and root is not None:
+        rows += [r for p, t in overlay.items() if t and p != rel
+                 for r in ri.file_rows(ri.repo_name(root), root, p, t) if r.get("kind", "function") == "function"]
     ignore = approved_pairs()
+    judging = use_judge and judge.config()["enabled"]
     skip = (str(root), rel)
     # Candidates: the rule's matches, plus near misses for the judge by meaning.
     cands: list[tuple[dict[str, Any], float, ri.Row, str, bool]] = []  # (fn, score, row, why, flagged)
     for f in added[:MAX_FUNCTIONS]:
         hits = ri.similar(f["name"], f["body"], rows, skip=skip, idf=idf, ignore=ignore)
         cands += [(f, s, r, why, True) for s, r, why in hits]
-        if judge.config()["enabled"]:
+        if judging:
             flagged = {(r["root"], r["path"], r["name"]) for _, r, _ in hits}
             near = ri.near_misses(f["name"], f["body"], rows, skip=skip, idf=idf, ignore=ignore, exclude=flagged)
             cands += [(f, s, r, "", False) for s, r in near]
@@ -146,7 +175,7 @@ def matches(root: Path | None, rel: str, path: Path, old: str, text: str) -> tup
                 cands += [(f, s, r, MEANING, False) for s, r in
                           meaning.near(f["name"], src, rel, root, rows=rows, exclude=seen)]
     verdicts = judge.judge_many([(f["body"], judge.body_of(r)) for f, _, r, _, _ in cands]) \
-        if judge.config()["enabled"] else [None] * len(cands)
+        if judging else [None] * len(cands)
     lines, pairs, dropped = [], [], []
     for (f, score, r, why, flagged), v in zip(cands, verdicts):
         if flagged and not judge.keeps(v):

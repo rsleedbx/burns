@@ -378,3 +378,34 @@ def test_a_checkout_that_is_gone_is_forgotten(env: Path, tmp_path: Path) -> None
     assert json.loads(ri.SEEN.read_text()) == {"here": str(env)}
 
 
+
+
+def test_toolbox_counts_defaults_and_second_ways_and_find_names_the_default(env: Path, tmp_path: Path) -> None:
+    import toolbox
+    other = git_repo(tmp_path / "other")
+    (other / "cli.py").write_text("import typer\n")
+    (env / "a.py").write_text("import argparse\n")
+    (env / "tests").mkdir()
+    (env / "tests" / "test_a.py").write_text("import typer\n")   # tests aren't counted
+    (env / ".claude").mkdir()
+    (env / ".claude" / "toolbox.json").write_text(json.dumps({"repos": ["other"], "jobs": [
+        {"job": "command-line arguments", "default": "argparse", "match": ["^import argparse"],
+         "also": {"typer": ["^import typer"]}}]}))
+    (tmp_path / "repos.json").write_text(json.dumps({"repos": {"repo": str(env), "other": str(other)}}))
+    [box] = toolbox.toolboxes(["other"])   # found by a repo it covers
+    assert box["repo"] == "repo" and box["repos"] == ["repo", "other"]
+    assert box["roots"] == {"repo": env, "other": other}
+    assert toolbox.counts(box) == [{"job": "command-line arguments", "default": "argparse", "default_files": 1,
+                                    "also": {"typer": ["other:cli.py"]}}]
+    assert toolbox.defaults_for(["parse", "arguments"]) == [("repo", "command-line arguments", "argparse")]
+    assert toolbox.defaults_for(["http"]) == []
+    (env / ".claude" / "toolbox.json").write_text("{not json")
+    [box] = toolbox.toolboxes()
+    assert box["error"] and box["jobs"] == [] and "toolbox.json" in toolbox.table(box)
+
+
+def test_a_malformed_toolbox_job_is_the_files_error_not_a_crash(env: Path) -> None:
+    import toolbox
+    (env / "toolbox.json").write_text(json.dumps({"jobs": [{"job": "http"}]}))   # no default
+    [box] = toolbox.toolboxes()
+    assert "job 1 needs" in box["error"] and toolbox.defaults_for(["http"]) == []

@@ -105,6 +105,25 @@ here: it names outside files relative to where it runs (`../..`), reads only one
 path, and its `.gitignore` reader drops a tree ignored by `*` with `!dir/**` exceptions (all of
 `~/.claude`), so `--with` runs pass absolute paths and `--no-gitignore`.
 
+## The daily review (merged PRs)
+
+```bash
+python3 -I $N/nodup.py review [--since 1d] [--repo <name>]... [--no-judge] [--out <md>]
+```
+
+For the PRs merged in the window (`gh`, in each repo's checkout; repos: `--repo`, else repos.json `"review"`,
+else every listed repo with a GitHub remote), each code file a PR changed is checked as the edit hook checks an
+edit (`dup_guard.matches`: the rule, the judge, neighbours by meaning), tests and the copies the merge records in
+`.vendored.json` left out, and the same file in another worktree of the clone isn't a match. Then the known
+duplicate clusters of the touched files (from `report`'s backlog) and the second ways of each toolbox job (the
+reuse skill's toolbox). Written to `~/.claude/reuse-first/reports/review-<date>.md` and printed; exit 1 when a
+repo's PRs couldn't be listed or a merge commit isn't fetched, so a failure never reads as "nothing found".
+Measured 2026-12-02 on three repos, two days (20 PRs): 2 min with `--no-judge` (about 1.5 s per new function, as
+the hook), 13 min with the judge.
+
+For each finding decide: fold into one (a follow-up PR), keep (say why: a public script stays self-contained), or
+change the toolbox.
+
 ## The judge by meaning (ai_decide)
 
 `judge.py` asks Databricks `ai_decide` (REST `POST /api/2.0/ai-functions/ai-decide`, through

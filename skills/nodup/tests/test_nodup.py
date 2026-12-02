@@ -384,3 +384,106 @@ def test_the_report_counts_code_apart_from_text_constants_and_migrations(env: Pa
     backlog.save("r", cl, {"built": "now", "source": "t"})
     assert backlog.reminders("r", "db/migrations/versions/1.py") == []   # a migration stays as it is
     assert backlog.reminders("r", "a.py")
+
+
+def test_review_checks_a_merged_prs_new_functions_and_says_when_it_cant(env: Path, tmp_path: Path, monkeypatch,
+                                                                        capsys) -> None:
+    import review
+    git = ["git", "-C", str(env), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(git[:3] + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "base"], check=True)
+    (env / "tool.py").write_text("import json, subprocess\n\n" + ME_A)   # like lib.py's _me
+    (env / "tests").mkdir()
+    (env / "tests" / "test_tool.py").write_text("import json, subprocess\n\n" + ME_A)
+    subprocess.run(git[:3] + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "merged"], check=True)
+    sha = subprocess.run(git[:3] + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    prs = [{"number": 7, "title": "a tool", "mergeCommit": {"oid": sha},
+            "files": [{"path": "tool.py"}, {"path": "tests/test_tool.py"}]}]
+    monkeypatch.setattr(review, "merged_prs", lambda root, after: prs)
+    out = tmp_path / "review.md"
+    assert review.run("1d", ["repo"], out) == 0
+    md = out.read_text()
+    assert "## repo #7: a tool" in md and "`current_user` (new in tool.py)" in md and "lib.py" in md
+    assert "1 new function(s) in 1 code file(s)" in md   # the test file is left out
+    prs[0]["mergeCommit"]["oid"] = "0" * 40
+    assert review.run("1d", ["repo"], out) == 1 and "could not diff" in out.read_text()
+    first = subprocess.run(git[:3] + ["rev-list", "--max-parents=0", "HEAD"], capture_output=True, text=True)
+    prs[0]["mergeCommit"]["oid"] = first.stdout.strip()   # a root commit: no parent to diff with
+    assert review.run("1d", ["repo"], out) == 1 and "could not diff" in out.read_text()
+
+    def fails(root, after):
+        raise RuntimeError("gh: not logged in")
+    monkeypatch.setattr(review, "merged_prs", fails)
+    assert review.run("1d", ["repo", "gone"], out) == 1
+    md = out.read_text()
+    assert "could not list merged PRs" in md and "gone: not checked out" in md
+
+
+def test_the_same_file_in_a_worktree_of_the_clone_is_not_a_match(env: Path, tmp_path: Path) -> None:
+    (env / "tool.py").write_text("import json, subprocess\n\n" + ME_A)
+    subprocess.run(["git", "-C", str(env), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(env), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"],
+                   check=True)
+    wt = tmp_path / "wt"
+    subprocess.run(["git", "-C", str(env), "worktree", "add", "-q", "-b", "feature", str(wt)], check=True)
+    (env / "other").mkdir()
+    (env / "other" / "tool.py").write_text("import json, subprocess\n\n" + ME_A)   # a copy elsewhere still matches
+    cfg = json.loads(ri.CONFIG.read_text())
+    cfg["repos"]["wt"] = str(wt)
+    ri.CONFIG.write_text(json.dumps(cfg))
+    ri.build()
+    lines, pairs = dup_guard.matches(env, "tool.py", env / "tool.py", "", (env / "tool.py").read_text(),
+                                     use_judge=False)
+    assert pairs and not any(b.startswith("wt:tool.py") for _, b in pairs)
+    assert any(b == "repo:other/tool.py:current_user" for _, b in pairs)
+
+
+def test_review_leaves_out_a_copy_the_merge_records_as_vendored(env: Path, tmp_path: Path, monkeypatch) -> None:
+    import review
+    git = ["git", "-C", str(env), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(git[:3] + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "base"], check=True)
+    (env / "tool.py").write_text("import json, subprocess\n\n" + ME_A)
+    (env / ".vendored.json").write_text(json.dumps({"copies": [{"dest": "tool.py", "unit": "u"}]}))
+    subprocess.run(git[:3] + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "merged"], check=True)
+    (env / ".vendored.json").unlink()   # the checkout moved on (another branch): the merge's record counts
+    sha = subprocess.run(git[:3] + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    monkeypatch.setattr(review, "merged_prs", lambda root, after: [
+        {"number": 8, "title": "vendor a unit", "mergeCommit": {"oid": sha}, "files": [{"path": "tool.py"}]}])
+    out = tmp_path / "review.md"
+    assert review.run("1d", ["repo"], out, use_judge=False) == 0
+    assert "0 new function(s) in 0 code file(s)" in out.read_text()
+
+
+def test_a_function_a_pr_moved_does_not_match_its_old_place_in_a_checkout_behind(env: Path) -> None:
+    (env / "old.py").write_text("import json, subprocess\n\n" + ME_A)   # the index has it here (checkout behind)
+    ri.build()
+    new = "import json, subprocess\n\n" + ME_A
+    lines, pairs = dup_guard.matches(env, "new.py", env / "new.py", "", new, use_judge=False,
+                                     overlay={"new.py": new, "old.py": ""})   # the PR moved it: old.py deleted
+    assert not any("old.py" in b for _, b in pairs)
+    _, pairs = dup_guard.matches(env, "new.py", env / "new.py", "", new, use_judge=False)
+    assert any("old.py" in b for _, b in pairs)   # without the overlay, the stale row matches
+
+
+def test_review_a_renamed_file_does_not_match_its_old_path(env: Path, tmp_path: Path, monkeypatch) -> None:
+    import review
+    git = ["git", "-C", str(env), "-c", "user.name=t", "-c", "user.email=t@t"]
+    (env / "lib.py").write_text((env / "lib.py").read_text() + "\n\n" + ENUM + "\n\n" + ENUM.replace("badge", "tone"))
+    subprocess.run(git[:3] + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "base"], check=True)
+    ri.build()   # the index has lib.py
+    subprocess.run(git[:3] + ["mv", "lib.py", "me.py"], check=True)
+    (env / "me.py").write_text((env / "me.py").read_text() + "\n\n" + ME_A)   # and a function like lib.py's _me
+    subprocess.run(git[:3] + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "rename"], check=True)
+    sha = subprocess.run(git[:3] + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    subprocess.run(git[:3] + ["checkout", "-q", "HEAD^"], check=True)   # the checkout is behind the merge
+    monkeypatch.setattr(review, "merged_prs", lambda root, after: [
+        {"number": 9, "title": "rename", "mergeCommit": {"oid": sha}}])
+    out = tmp_path / "review.md"
+    assert review.run("1d", ["repo"], out, use_judge=False) == 0
+    md = out.read_text()
+    assert "1 new function(s) in 1 code file(s)" in md and "lib.py" not in md   # its old path is gone

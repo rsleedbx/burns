@@ -21,8 +21,8 @@ that sees that, and the other three feed it. How to run each and read its output
 | | Job | Runs | Main command |
 |---|---|---|---|
 | **seams** | Where code belongs as it grows: concerns several files reach on their own, which module owns each, what to split; boxes by their inputs and outputs from contracts.txt and glossary.txt | Its hook after every Write, Edit or MultiEdit, and before a `git commit` (`commit_check.py`); on request before a design | `seams.py <folders>`, `seams.py --plan <file>`, `iograph.py <repo>`; `replay.py` to tune |
-| **reuse** | Find what already does a job; shared copies of one master | Claude runs `find` before writing a function | `reuse.py find <words>`, `reuse.py vendor` |
-| **nodup** | Asks before an edit adds a function like an existing one, or edits a vendored copy; the duplicate backlog | Its hook before and after every Write, Edit or MultiEdit; before a `git commit` through seams' `commit_check.py` | the hook; `nodup.py report`, `dups`, `approved` |
+| **reuse** | Find what already does a job; shared copies of one master; a repo's toolbox (one default tool per job) | Claude runs `find` before writing a function | `reuse.py find <words>`, `reuse.py vendor`, `reuse.py toolbox` |
+| **nodup** | Asks before an edit adds a function like an existing one, or edits a vendored copy; the duplicate backlog; the daily review of merged PRs | Its hook before and after every Write, Edit or MultiEdit; before a `git commit` through seams' `commit_check.py`; `review` once a day | the hook; `nodup.py report`, `dups`, `approved`, `review` |
 | **blackbox** | Map what code does and who uses what: REST calls, callers, schedules, versions, snapshots compared | When asked, or before working in a repo you didn't write | `blackbox.py build`, `show`, `callers`, `trace`, `who-reads` |
 
 All read reuse's index (`reuse_index.py`, a shared unit) or its repo lists; calls between them go one way: the
@@ -46,10 +46,11 @@ commands compose (`reuse.py`, `nodup.py`, `blackbox.py` ask seams), the index an
 
 | Path | What |
 |---|---|
-| `~/.claude/reuse-first/repos.json` | Repos to index, `info_only`, ignore globs, thresholds, judge and meaning profiles, `io_index`, `blackbox` naming |
+| `~/.claude/reuse-first/repos.json` | Repos to index, `info_only`, ignore globs, thresholds, judge and meaning profiles, `io_index`, `blackbox` naming, `review` repos, `toolbox` paths |
 | `~/.claude/reuse-first/seen-repos.json`, `big-repos.json` | Repos you edited in (indexed too); ones too big to index |
 | `~/.claude/reuse-first/shared/` | Masters of the shared units, listed in `registry.json`; a repo's copies are in its `.vendored.json` |
-| `~/.claude/reuse-first/reports/<repo>.md`, `<repo>.seams.jsonl` | nodup's report per repo; seams' structure numbers, one line per report (the trend) |
+| `~/.claude/reuse-first/reports/<repo>.md`, `<repo>.seams.jsonl`, `review-<date>.md` | nodup's report per repo; seams' structure numbers, one line per report (the trend); the daily review |
+| `toolbox.yaml` / `toolbox.json` in a repo (root or `.claude/`) | The repo's default tool per job (reuse's `toolbox.py`) |
 | `~/.cache/reuse-first/` | `index.json`, `judge.json` (verdicts), `pending.json`, `approved.jsonl`, `judged-out.jsonl`, `reminded.json` |
 | `~/.cache/seams/` | `rows.json` (each file's seams rows, by content), `told.json` (what the hook said this session) |
 | `~/.claude/blackbox/repos.json` | Repos with build settings (sparse paths, ref, versions); others take defaults |

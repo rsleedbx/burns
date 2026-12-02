@@ -29,8 +29,9 @@ MAX_FILES = 5000
 TOLD = Path(os.environ.get("SEAMS_TOLD", Path.home() / ".cache" / "seams" / "told.json"))
 
 
-def committed(root: Path, rel: str) -> str:
-    got = subprocess.run(["git", "-C", str(root), "show", f"HEAD:{rel}"], capture_output=True, text=True, check=False)
+def committed(root: Path, rel: str, ref: str = "HEAD") -> str:
+    """The file at ref ('' when it isn't there: new, deleted, or ref unknown)."""
+    got = subprocess.run(["git", "-C", str(root), "show", f"{ref}:{rel}"], capture_output=True, text=True, check=False)
     return got.stdout if got.returncode == 0 else ""
 
 

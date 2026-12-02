@@ -50,7 +50,9 @@ and which version each file belongs to, at the ref you'll work on. Then search i
    rules miss. Its scores are compressed (half of all pairs are above 0.70): read the ranking, not the number.
    A function in the repo you're in carries where **seams** says its job lives: `seams: owns X`, or `seams: X is
    mostly in F (fns)`: extend F, not the match beside it.
+   When a repo you search has a toolbox, `find` ends with the **toolbox default** for a job the words name.
 2. **Use it, or extend it** (a parameter, a field, a subcommand), instead of a new function beside it.
+   For a common job (arguments, HTTP calls, a query over files), take the repo's toolbox default (below).
 3. **Needs its own copy?** A repo that must be self-contained (a public skill, a script run on its
    own) gets a shared unit's copy: `vendor add`, never a hand copy.
 
@@ -69,6 +71,21 @@ Masters are in `~/.claude/reuse-first/shared/<unit>/`, listed in `shared/registr
 copies are in its `.vendored.json` with the master's hash. Each copy's first comment line marks it as
 a vendored copy and names no repo or path, so copies can live in public repos (the public-repo guard
 still checks them). The index leaves copies out, so new code matches the master, not five copies.
+
+## The toolbox (one default tool per job)
+
+A repo states the tool it uses for each common job in `toolbox.yaml` or `toolbox.json`, at its root or in
+`.claude/` (repos.json `"toolbox": {"<repo>": "<path>"}` names another place). Each job has a `default`, `match`
+regexes (a code file that matches uses the default) and `also` (second ways: name -> regexes); `repos:` lists the
+other repos that follow it. Format: `toolbox.py`'s docstring. A second way, or a new dependency, needs a reason in
+the PR (what it replaces, why the default doesn't do it).
+
+```bash
+python3 -I $R/reuse.py toolbox [--repo <name>]...   # per job: files on the default, files on each second way
+```
+
+`nodup.py review` lists the second ways each day. A YAML toolbox needs PyYAML (run with a Python that has it);
+JSON needs nothing.
 
 ## Config and tuning
 

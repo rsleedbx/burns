@@ -4,6 +4,8 @@
                                                      # constants and skills for a job (name, doc, path, code);
                                                      # --code: functions, constants and SQL only (no pages)
     reuse.py index                             # rebuild the index of your repos
+    reuse.py toolbox [--repo <name>]...        # per job: files on the repo's default tool, and on second ways
+                                               # (toolbox.yaml/.json in the repo: toolbox.py)
     reuse.py vendor register <unit> <file>... [--description ...] [--base <dir>]
     reuse.py vendor add <unit> --dest <dir>    # in a repo: copy a unit in
     reuse.py vendor status [--all]             # copies here (or in every configured repo)
@@ -25,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import reuse_index as ri  # noqa: E402
+import toolbox  # noqa: E402
 import vendor  # noqa: E402
 
 
@@ -91,6 +94,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("index")
+    tb = sub.add_parser("toolbox")
+    tb.add_argument("--repo", action="append", help="only the toolboxes that cover this repo (repeatable)")
     f = sub.add_parser("find")
     f.add_argument("words", nargs="+")
     f.add_argument("--repo", action="append", help="only this repo (repeatable; a worktree's name finds its clone)")
@@ -116,6 +121,13 @@ def main() -> int:
     if a.cmd == "near":
         import meaning
         return meaning.main(["near", a.file, a.function, "-k", str(a.k)])
+    if a.cmd == "toolbox":
+        boxes = toolbox.toolboxes(a.repo, ri.repo_root(Path.cwd()))
+        if not boxes:
+            print("no toolbox: add toolbox.yaml or toolbox.json to a repo (format: toolbox.py)")
+        for box in boxes:
+            print(toolbox.table(box))
+        return 1 if any(b["error"] for b in boxes) else 0
     if a.cmd == "index":
         data = ri.build([r for r in [ri.repo_root(Path.cwd())] if r])
         for root, repo in data["repos"].items():
@@ -137,6 +149,12 @@ def main() -> int:
             doc = r["doc"][:140] if r["doc"] else ""
             print(f"{score:>3} {kind}{r['repo']}:{r['path']}:{r['line']} {r['name']}" + (f" - {doc}" if doc else "")
                   + (f"  [{note}]" if note else ""))
+        here = ri.repo_root(Path.cwd())
+        jobs = toolbox.defaults_for(a.words, a.repo or ([ri.repo_name(here)] if here else None), here)
+        if jobs:
+            print("\ntoolbox default for this job (use it; a second way needs a reason):")
+            for repo, job, default in jobs:
+                print(f"  {repo}: {job}: {default}")
         return 0
     return 2
 

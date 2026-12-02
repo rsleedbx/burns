@@ -10,9 +10,12 @@ the rest: the duplicate backlog of a repo, copied blocks, approved duplicates, a
                                                # duplicate/overlap/different
     nodup.py similar <file>                    # functions in <file> that look like code elsewhere
     nodup.py approved [--since 7d]             # duplicates you approved, with their reasons
+    nodup.py review [--since 1d] [--repo <name>]... [--out <md>] [--no-judge]
+                                               # PRs merged lately: new code like existing code, known
+                                               # duplicates in the files they touched, toolbox second ways
     nodup.py skills [--repo <name>]            # skills that do the same job or part of it (judged)
 
-Standard library only (jscpd through npx for copied blocks). Reads the reuse skill's index.
+Standard library only (jscpd through npx for copied blocks; gh for review). Reads the reuse skill's index.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ import backlog  # noqa: E402
 import copied_blocks  # noqa: E402
 import judge  # noqa: E402
 import reuse_index as ri  # noqa: E402
+import review  # noqa: E402
 
 
 def here_root() -> Path:
@@ -60,7 +64,14 @@ def main() -> int:
                     help="also the blocks copied between this repo and PATH (a folder of another repo; repeatable)")
     ap_ = sub.add_parser("approved")
     ap_.add_argument("--since", default="30d")
+    rv = sub.add_parser("review")
+    rv.add_argument("--since", default="1d")
+    rv.add_argument("--repo", action="append", help="this repo only (repeatable; default: repos.json review)")
+    rv.add_argument("--out")
+    rv.add_argument("--no-judge", action="store_true", help="the rule's matches only: seconds, not minutes")
     a = ap.parse_args()
+    if a.cmd == "review":
+        return review.run(a.since, a.repo, Path(a.out).expanduser() if a.out else None, not a.no_judge)
 
     data = ri.load() or ri.build([r for r in [ri.repo_root(Path.cwd())] if r])
     rows = ri.all_rows(data)

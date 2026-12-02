@@ -684,18 +684,24 @@ def remember_repo(root: Path) -> str | None:
     return name
 
 
-def build(extra_roots: list[Path] | None = None) -> dict[str, Any]:
-    """Index every configured and remembered repo (plus extra_roots) and write the cache."""
-    cfg = load_config()
-    repos: dict[str, Any] = {}
-    targets = {n: Path(p).expanduser() for n, p in cfg.get("repos", {}).items()}
+def repo_targets(forget_gone: bool = False) -> dict[str, Path]:
+    """Your repos by name: repos.json's, then the ones remembered from edits (seen-repos.json). forget_gone: a
+    remembered checkout that no longer exists (a removed worktree) is dropped from seen-repos.json."""
+    targets = {n: Path(p).expanduser() for n, p in load_config().get("repos", {}).items()}
     seen = seen_repos()
-    gone = {n for n, p in seen.items() if not Path(p).is_dir()}   # a removed worktree or clone: forget it
-    if gone:                                                      # (editing in it again remembers it)
+    gone = {n for n, p in seen.items() if not Path(p).is_dir()}
+    if gone and forget_gone:                                      # (editing in it again remembers it)
         SEEN.write_text(json.dumps({n: p for n, p in seen.items() if n not in gone}, indent=1, sort_keys=True) + "\n")
     for n, p in seen.items():
         if n not in gone:
             targets.setdefault(n, Path(p))
+    return targets
+
+
+def build(extra_roots: list[Path] | None = None) -> dict[str, Any]:
+    """Index every configured and remembered repo (plus extra_roots) and write the cache."""
+    repos: dict[str, Any] = {}
+    targets = repo_targets(forget_gone=True)
     for r in extra_roots or []:
         targets.setdefault(r.name, r)
     for name, root in targets.items():
@@ -880,6 +886,15 @@ def find(words: list[str], rows: list[Row], n: int = 15) -> list[tuple[int, Row]
             out.append((score + (5 if name == "_".join(q) else 0), r))
     out.sort(key=lambda x: (-x[0], x[1]["repo"], x[1]["path"]))
     return out[:n]
+
+
+def in_clone(data: dict[str, Any], root: Path | None, rel: str) -> set[str]:
+    """The checkouts (roots) of root's clone, root included: rel in any of them is the same file, not a copy."""
+    if root is None:
+        return set()
+    meta = data.get("repos", {})
+    group = (meta.get(str(root)) or {}).get("group") or str(root)
+    return {r for r, m in meta.items() if (m.get("group") or r) == group} | {str(root)}
 
 
 def one_per_clone(data: dict[str, Any], rows: list[Row]) -> list[Row]:
