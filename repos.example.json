@@ -1,0 +1,19 @@
+{
+  "comment": "Repos the reuse index searches and the nodup hook compares new code against, besides any repo you edit in (remembered in seen-repos.json). Paths may start with ~.",
+  "repos": {
+    "my-app": "~/src/my-app",
+    "my-tools": "~/src/my-tools"
+  },
+  "comment_info_only": "Repos reported on for information only (not yours to change): no reminders.",
+  "info_only": [],
+  "comment_judge": "Optional. Databricks CLI profiles for the ai_decide judge (nodup), tried in order. None: the judge is off and the similarity rule decides alone.",
+  "judge": {
+    "profiles": []
+  },
+  "comment_meaning": "Optional. Code embeddings for reuse near and nodup (a Databricks serving endpoint). Profiles default to the judge's; none: off.",
+  "meaning": {
+    "endpoint": "databricks-gte-large-en"
+  },
+  "comment_io_index": "Optional. An I/O index blackbox who-reads asks first: a repo from 'repos', a command run there with '<needle> --json' appended (one JSON fact per line), and a YAML file whose 'repos:' keys are the repos it covers.",
+  "comment_blackbox": "Optional. Box naming: top folders whose next folder names the part, and words left out of job group names."
+}

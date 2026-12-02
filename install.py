@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Install the BURNS code tools for Claude Code from this checkout.
+
+    python3 install.py            # link the skills into ~/.claude/skills, add the hooks, make repos.json
+    python3 install.py --check    # say what is installed and what isn't; changes nothing
+    python3 install.py --replace  # an existing ~/.claude/skills/<name> folder is moved to a backup, then linked
+
+Each skill folder in skills/ (and CODE-TOOLS.md) becomes a symlink in ~/.claude/skills, so a `git pull` here
+updates every session. The hooks go into ~/.claude/settings.json (a copy of the old file is kept next to it) and run
+the scripts through those links with `python3 -I`: the hook scripts use only the standard library (3.9+).
+Your data stays in ~/.claude/reuse-first (repos.json, made from repos.example.json when missing) and ~/.cache.
+Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent
+CLAUDE = Path.home() / ".claude"
+SKILLS = CLAUDE / "skills"
+SETTINGS = CLAUDE / "settings.json"
+DATA = CLAUDE / "reuse-first"
+EDITS = "Write|Edit|MultiEdit"
+# (event, matcher, script under ~/.claude/skills, argument, timeout, status message)
+HOOKS = [
+    ("PreToolUse", EDITS, "nodup/scripts/dup_guard.py", "pre", 30, "Looking for code this duplicates"),
+    ("PreToolUse", "Bash", "seams/scripts/commit_check.py", "", 180, ""),
+    ("PostToolUse", EDITS, "nodup/scripts/dup_guard.py", "post", 30, ""),
+    ("PostToolUse", EDITS, "seams/scripts/seams_hook.py", "", 30, "Checking where the code belongs"),
+]
+
+
+def links() -> list[tuple[Path, Path]]:
+    """(link in ~/.claude/skills, its target here) for each skill and the overview."""
+    out = [(SKILLS / d.name, d) for d in sorted((REPO / "skills").iterdir()) if (d / "SKILL.md").is_file()]
+    return out + [(SKILLS / "CODE-TOOLS.md", REPO / "CODE-TOOLS.md")]
+
+
+def command(script: str, arg: str) -> str:
+    return f"python3 -I ~/.claude/skills/{script}" + (f" {arg}" if arg else "")
+
+
+def has_hook(settings: dict, event: str, cmd: str) -> bool:
+    return any(h.get("command") == cmd for m in settings.get("hooks", {}).get(event, []) for h in m.get("hooks", []))
+
+
+def link_state(link: Path, target: Path) -> str:
+    if link.is_symlink():
+        return "ok" if link.resolve() == target.resolve() else f"links elsewhere ({link.resolve()})"
+    return "a folder or file, not a link" if link.exists() else "missing"
+
+
+def check() -> int:
+    bad = 0
+    for link, target in links():
+        state = link_state(link, target)
+        bad += state != "ok"
+        print(f"{'ok ' if state == 'ok' else 'NO '} {link}: {state}")
+    settings = read_settings()
+    for event, _, script, arg, _, _ in HOOKS:
+        ok = has_hook(settings, event, command(script, arg))
+        bad += not ok
+        print(f"{'ok ' if ok else 'NO '} hook {event} {command(script, arg)}")
+    ok = (DATA / "repos.json").is_file()
+    bad += not ok
+    print(f"{'ok ' if ok else 'NO '} {DATA / 'repos.json'}")
+    return 1 if bad else 0
+
+
+def read_settings() -> dict:
+    try:
+        return json.loads(SETTINGS.read_text())
+    except FileNotFoundError:
+        return {}
+
+
+def install(replace: bool) -> int:
+    SKILLS.mkdir(parents=True, exist_ok=True)
+    backup = CLAUDE / f"skills-backup-{time.strftime('%Y%m%d-%H%M%S')}"
+    for link, target in links():
+        state = link_state(link, target)
+        if state == "ok":
+            continue
+        if link.exists() or link.is_symlink():
+            if not replace:
+                print(f"{link} is {state}; rerun with --replace to move it to {backup}", file=sys.stderr)
+                return 1
+            backup.mkdir(exist_ok=True)
+            shutil.move(str(link), str(backup / link.name))
+            print(f"moved {link} to {backup / link.name}")
+        link.symlink_to(target)
+        print(f"linked {link} -> {target}")
+    settings = read_settings()
+    added = 0
+    for event, matcher, script, arg, timeout, status in HOOKS:
+        cmd = command(script, arg)
+        if has_hook(settings, event, cmd):
+            continue
+        hook = {"type": "command", "command": cmd, "timeout": timeout} | ({"statusMessage": status} if status else {})
+        settings.setdefault("hooks", {}).setdefault(event, []).append({"matcher": matcher, "hooks": [hook]})
+        added += 1
+        print(f"added hook {event} {cmd}")
+    if added:
+        if SETTINGS.exists():
+            shutil.copy2(SETTINGS, SETTINGS.with_name(f"settings.json.{time.strftime('%Y%m%d-%H%M%S')}.bak"))
+        SETTINGS.write_text(json.dumps(settings, indent=2) + "\n")
+    if not (DATA / "repos.json").exists():
+        DATA.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / "repos.example.json", DATA / "repos.json")
+        print(f"made {DATA / 'repos.json'}: list your repos there")
+    return check()
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--check", action="store_true", help="report only")
+    ap.add_argument("--replace", action="store_true", help="move existing skill folders to a backup, then link")
+    a = ap.parse_args(argv)
+    return check() if a.check else install(a.replace)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
