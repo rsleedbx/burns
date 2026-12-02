@@ -155,9 +155,10 @@ class Run:
                 self.say("!", dname, f"needed in a loop ({' -> '.join((*stack, dname))}); set up once")
                 continue
             if dname in self.paths:
-                if remote_url(dep["remote"]) != remote_url(self.specs[dname]["remote"]):
+                known = self.specs.get(dname)   # none for a repo given on the command line
+                if known and remote_url(dep["remote"]) != remote_url(known["remote"]):
                     self.say("!", dname, f"{name} names another remote ({dep['remote']}); using "
-                                         f"{self.specs[dname]['remote']}")
+                                         f"{known['remote']}")
                 continue
             self.specs[dname] = dep
             folder = self.fetch(dep)

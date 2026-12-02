@@ -165,3 +165,13 @@ def test_a_bad_manifest_is_refused(tmp_path, text):
     (tmp_path / "deps.json").write_text(text)
     with pytest.raises(ValueError):
         deps.read_manifest(tmp_path)
+
+
+def test_a_repo_given_and_needed_is_not_cloned_again(tmp_path):
+    make_remote(tmp_path, "lib", {"setup": mark(tmp_path, "lib")})
+    lib = tmp_path / "co" / "lib"
+    sh(tmp_path, "git", "clone", "-q", str(tmp_path / "remotes" / "lib.git"), str(lib))
+    repo = app(tmp_path, {"repos": [entry(tmp_path, "lib", path=str(tmp_path / "other"))], "setup": mark(tmp_path, "app")})
+    assert run([lib, repo]) == 0
+    assert not (tmp_path / "other").exists()
+    assert log(tmp_path) == ["lib", "app"]
