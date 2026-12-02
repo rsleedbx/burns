@@ -7,7 +7,8 @@
 
 Each skill folder in skills/ (and CODE-TOOLS.md) becomes a symlink in ~/.claude/skills, so a `git pull` here
 updates every session. The hooks go into ~/.claude/settings.json (a copy of the old file is kept next to it) and run
-the scripts through those links with `python3 -I`: the hook scripts use only the standard library (3.9+).
+the scripts through those links with `python3 -I`: the hook scripts use only the standard library (3.9+). It also
+sets REUSE_FIRST_GLOBAL=1 there, so a repo's own reuse hook stays silent and each edit is checked once.
 Your data stays in ~/.claude/reuse-first (repos.json, made from repos.example.json when missing) and ~/.cache.
 Standard library only.
 """
@@ -33,6 +34,8 @@ HOOKS = [
     ("PostToolUse", EDITS, "nodup/scripts/dup_guard.py", "post", 30, ""),
     ("PostToolUse", EDITS, "seams/scripts/seams_hook.py", "", 30, "Checking where the code belongs"),
 ]
+# A repo's own reuse hook (a vendored repo_reuse_hook) stays silent when this is set: nodup checks each edit instead.
+ENV = {"REUSE_FIRST_GLOBAL": "1"}
 
 
 def links() -> list[tuple[Path, Path]]:
@@ -66,6 +69,10 @@ def check() -> int:
         ok = has_hook(settings, event, command(script, arg))
         bad += not ok
         print(f"{'ok ' if ok else 'NO '} hook {event} {command(script, arg)}")
+    for k, v in ENV.items():
+        ok = settings.get("env", {}).get(k) == v
+        bad += not ok
+        print(f"{'ok ' if ok else 'NO '} env {k}={v}")
     ok = (DATA / "repos.json").is_file()
     bad += not ok
     print(f"{'ok ' if ok else 'NO '} {DATA / 'repos.json'}")
@@ -105,6 +112,11 @@ def install(replace: bool) -> int:
         settings.setdefault("hooks", {}).setdefault(event, []).append({"matcher": matcher, "hooks": [hook]})
         added += 1
         print(f"added hook {event} {cmd}")
+    for k, v in ENV.items():
+        if settings.get("env", {}).get(k) != v:
+            settings.setdefault("env", {})[k] = v
+            added += 1
+            print(f"set env {k}={v}")
     if added:
         if SETTINGS.exists():
             shutil.copy2(SETTINGS, SETTINGS.with_name(f"settings.json.{time.strftime('%Y%m%d-%H%M%S')}.bak"))

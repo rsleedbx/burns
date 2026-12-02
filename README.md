@@ -49,6 +49,13 @@ A repo that uses BURNS needs only this in its `deps.json` (burns' own [deps.json
 
 Fields, the repo's own `setup`/`check` and optional repos: the top of [deps.py](deps.py).
 
+So that it runs right after a repo's own clone, before burns is there, a repo can keep a copy of it (`bin/deps.py`,
+taken with `reuse.py vendor add deps --dest bin`, never by hand). If burns changed after that copy was taken, run
+burns' own instead, from the repo's folder: `python3 ~/src/burns/deps.py`.
+
+`install.py` sets `REUSE_FIRST_GLOBAL=1` in Claude Code's settings, so a repo's own reuse hook (one that compares
+only with that repo) stays silent and each edit is checked once, by nodup.
+
 ## Tests
 
 ```bash
