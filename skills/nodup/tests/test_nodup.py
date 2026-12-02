@@ -78,6 +78,18 @@ def test_hook_asks_before_editing_a_vendored_copy(env: Path, capsys) -> None:
     assert got and "vendored copy of shared unit 'helper'" in got["hookSpecificOutput"]["permissionDecisionReason"]
 
 
+def test_a_current_vendored_copy_is_not_a_match_for_its_master(env: Path) -> None:
+    src = env / "lib.py"   # the fixture's code: a copy of it is a match unless it is a recorded vendored copy
+    vendor.register("lib", [src], "a test unit")
+    rel = vendor.add(env, "lib", "vendored")[0]
+    text = (env / rel).read_text()
+    assert dup_guard.matches(env, rel, env / rel, "", text) == ([], [])
+    lines, _ = dup_guard.matches(env, "plain.py", env / "plain.py", "", vendor.strip_header(text))
+    assert lines   # the same code outside a recorded copy is a match
+    edited = text.replace("current-user", "current-user  ")
+    assert dup_guard.matches(env, rel, env / rel, "", edited)[0]   # an edited copy (drift) is checked again
+
+
 def test_hook_never_raises(capsys) -> None:
     sys_stdin = sys.stdin
     try:

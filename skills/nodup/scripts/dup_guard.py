@@ -118,7 +118,12 @@ def matches(root: Path | None, rel: str, path: Path, old: str, text: str) -> tup
     """The functions a change (old -> text of rel) adds that are like existing code: (one line each for Claude, the
     [new, existing] pairs). The rule's matches the judge keeps, near misses it calls duplicate, neighbours by meaning
     whose top verdict is duplicate; the judge's drops are logged to judged-out.jsonl. The edit hook (pre) and the
-    commit check (seams' commit_check.py) both ask this."""
+    commit check (seams' commit_check.py) both ask this. A recorded vendored copy equal to its master is a copy on
+    purpose (`vendor add`/`sync`), so nothing in it is a match."""
+    copy = vendor.copy_record(root, rel)
+    master = vendor.master_path(copy) if copy else None
+    if master and master.is_file() and vendor.digest(text) == vendor.digest(master.read_text(errors="replace")):
+        return [], []
     added = ri.added_functions(old, text, rel)
     if not added:
         return [], []
