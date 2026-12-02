@@ -29,8 +29,29 @@ Needs: Python 3.9+ (the hooks use the standard library only), git. Optional: [as
 and the Databricks CLI signed in to a workspace for the judge and code embeddings (`judge`, `meaning` in repos.json).
 Without the optional parts the tools fall back and say so.
 
+## Setting up the repos a repo needs
+
+[deps.py](deps.py) clones the repos a repo lists in its `deps.json`, fast-forwards them when that is safe (on their
+branch, nothing changed, no commits of their own; anything else is reported and left alone) and runs each one's setup,
+the repos it needs first. A repo named by two others is set up once; a cloned repo's own `deps.json` is followed too.
+
+```bash
+python3 ~/src/burns/deps.py                 # the repo you are in
+python3 ~/src/burns/deps.py ~/src/a ~/src/b # several repos
+python3 ~/src/burns/deps.py --check         # report only
+```
+
+A repo that uses BURNS needs only this in its `deps.json` (burns' own [deps.json](deps.json) says how it is set up):
+
+```json
+{"repos": [{"name": "burns", "remote": "https://github.com/<owner>/burns.git", "path": "~/src/burns", "env": "BURNS_HOME"}]}
+```
+
+Fields, the repo's own `setup`/`check` and optional repos: the top of [deps.py](deps.py).
+
 ## Tests
 
 ```bash
+python3 -m pytest -q tests
 for s in blackbox nodup reuse seams; do (cd skills/$s && python3 -m pytest -q tests); done
 ```

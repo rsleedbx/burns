@@ -1,0 +1,5 @@
+{
+  "comment": "How this repo is set up when another repo's deps.json names it (see deps.py).",
+  "setup": ["{python}", "install.py"],
+  "check": ["{python}", "install.py", "--check"]
+}
