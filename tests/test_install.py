@@ -51,3 +51,16 @@ def test_an_existing_folder_needs_replace(claude):
 def test_check_reports_missing(claude, capsys):
     assert install.main(["--check"]) == 1
     assert "NO  env REUSE_FIRST_GLOBAL=1" in capsys.readouterr().out
+
+
+def test_repo_lists_a_repo_once_and_keeps_a_listed_name(claude, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    install.main([])
+    f = claude / "reuse-first" / "repos.json"
+    data = json.loads(f.read_text())
+    data["repos"] = {"mine": "~/src/mine"}
+    f.write_text(json.dumps(data))
+    assert install.main(["--repo", f"mine={tmp_path}/other", "--repo", f"app={tmp_path}/src/app"]) == 0
+    assert json.loads(f.read_text())["repos"] == {"mine": "~/src/mine", "app": "~/src/app"}
+    with pytest.raises(SystemExit):
+        install.main(["--repo", "noequals"])
