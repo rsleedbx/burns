@@ -15,9 +15,9 @@ How they fit together, the tools each uses, where the data lives and what each h
 ## Install
 
 ```bash
-git clone <this repo> ~/src/burns
-python3 ~/src/burns/install.py           # links skills into ~/.claude/skills, adds the hooks, makes repos.json
-python3 ~/src/burns/install.py --check   # what is and isn't installed
+git clone https://github.com/rsleedbx/burns.git ~/github/burns
+python3 ~/github/burns/install.py           # links skills into ~/.claude/skills, adds the hooks, makes repos.json
+python3 ~/github/burns/install.py --check   # what is and isn't installed
 ```
 
 Then list your repos in `~/.claude/reuse-first/repos.json` (see [repos.example.json](repos.example.json)). The links
@@ -36,22 +36,22 @@ branch, nothing changed, no commits of their own; anything else is reported and 
 the repos it needs first. A repo named by two others is set up once; a cloned repo's own `deps.json` is followed too.
 
 ```bash
-python3 ~/src/burns/deps.py                 # the repo you are in
-python3 ~/src/burns/deps.py ~/src/a ~/src/b # several repos
-python3 ~/src/burns/deps.py --check         # report only
+python3 ~/github/burns/deps.py                 # the repo you are in
+python3 ~/github/burns/deps.py ~/src/a ~/src/b # several repos
+python3 ~/github/burns/deps.py --check         # report only
 ```
 
 A repo that uses BURNS needs only this in its `deps.json` (burns' own [deps.json](deps.json) says how it is set up):
 
 ```json
-{"repos": [{"name": "burns", "remote": "https://github.com/<owner>/burns.git", "path": "~/src/burns", "env": "BURNS_HOME"}]}
+{"repos": [{"name": "burns", "remote": "https://github.com/rsleedbx/burns.git", "path": "~/github/burns", "env": "BURNS_HOME"}]}
 ```
 
 Fields, the repo's own `setup`/`check` and optional repos: the top of [deps.py](deps.py).
 
 So that it runs right after a repo's own clone, before burns is there, a repo can keep a copy of it (`bin/deps.py`,
 taken with `reuse.py vendor add deps --dest bin`, never by hand). If burns changed after that copy was taken, run
-burns' own instead, from the repo's folder: `python3 ~/src/burns/deps.py`.
+burns' own instead, from the repo's folder: `python3 ~/github/burns/deps.py`.
 
 `install.py` sets `REUSE_FIRST_GLOBAL=1` in Claude Code's settings, so a repo's own reuse hook (one that compares
 only with that repo) stays silent and each edit is checked once, by nodup.
@@ -62,3 +62,7 @@ only with that repo) stays silent and each edit is checked once, by nodup.
 python3 -m pytest -q tests
 for s in blackbox nodup reuse seams; do (cd skills/$s && python3 -m pytest -q tests); done
 ```
+
+## License
+
+[Databricks License](LICENSE.md). Support and the third-party tools it uses: [NOTICE.md](NOTICE.md).
