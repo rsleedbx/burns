@@ -57,8 +57,8 @@ $B diff app <commit-a> <commit-b>              # REST sites added and removed be
 $B snapshots app
 $B history app --since 2026-11-13 [--every day|commit] [--max 30]   # snapshots over a range
 $B changes app --since 2026-11-13 --out x.md   # what changed at each snapshot, with the commit
-$B when app job:slack_purge_workflow          # the commit where a fact changed (bisects)
-$B when app max_fetches                        # a name: every fact it names (limit:, control:)
+$B when app job:nightly_cleanup               # the commit where a fact changed (bisects)
+$B when app max_retries                        # a name: every fact it names (limit:, control:)
 $B who-reads _plan.yaml [--in <folder>]...     # no build: every site that reads, writes or names it
 $B who-reads --in <folder> -- "-- name:"       # text that starts with -: options first, then --
 ```

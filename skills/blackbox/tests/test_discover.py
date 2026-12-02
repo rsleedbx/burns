@@ -36,10 +36,10 @@ def test_discover_clusters_by_shared_evidence_and_names_by_provider() -> None:
 
 def test_route_matching_aligns_from_the_end_and_needs_a_distinctive_segment() -> None:
     seg = discover.path_segments
-    client = seg("{config['Bundle_api_url']}/account-context-bundles/{urllib.parse.quote(account_id)}")
-    assert client == ["account-context-bundles", "*"]
-    assert discover.route_match(client, seg("/account-context-bundles/{account_id:path}")) == 1
-    assert discover.route_match(seg("https://x.com/api/v1/crm/tracked_accounts"), seg("/v1/crm/tracked_accounts")) == 3
+    client = seg("{config['orders_api_url']}/order-bundles/{urllib.parse.quote(order_id)}")
+    assert client == ["order-bundles", "*"]
+    assert discover.route_match(client, seg("/order-bundles/{order_id:path}")) == 1
+    assert discover.route_match(seg("https://x.com/api/v1/shop/tracked_orders"), seg("/v1/shop/tracked_orders")) == 3
     assert discover.route_match(seg("/api/4.0/mlflow/traces/{p}/info"), seg("/api/mcp/info")) == 0  # only generic words
     assert discover.route_match(seg("/a/b"), seg("/a/c")) == 0
     assert discover.route_match(seg("{api_base}/pages"), seg("/files/:fileId/pages")) == 0  # one short word only

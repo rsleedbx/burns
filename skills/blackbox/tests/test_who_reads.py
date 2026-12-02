@@ -138,9 +138,9 @@ def fake_tools(tmp_path: Path, scoped: Path, exit_code: int = 0) -> Path:
     (tools / "idx/scope.yaml").write_text("repos:\n  mine:\n    paths:\n      - a.py\n  gone:\n    paths: []\nskip: []\n")
     out = tools / "facts.jsonl"
     out.write_text("".join(json.dumps(f) + "\n" for f in FACTS) + "not json\n")
-    lfc = tools / "bin/idx"
-    lfc.write_text(f"#!/bin/sh\necho \"$@\" > {tools}/args\ncat {out}\nexit {exit_code}\n")
-    lfc.chmod(0o755)
+    idx = tools / "bin/idx"
+    idx.write_text(f"#!/bin/sh\necho \"$@\" > {tools}/args\ncat {out}\nexit {exit_code}\n")
+    idx.chmod(0o755)
     home = tmp_path / "rf"
     home.mkdir(exist_ok=True)
     (home / "repos.json").write_text(json.dumps({"repos": {"tools": str(tools), "mine": str(scoped)},

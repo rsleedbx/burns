@@ -148,7 +148,7 @@ knows nothing of its callers.
 | reuse, nodup, seams scripts | 2 spread (1 false), 20 mixed (mostly a file's own constants) | 1 spread, real (`approved.jsonl` spelled in two files), 2 mixed |
 | two packages of a tools repo | 13 spread, 80 mixed | 8 spread (about 6 real), 5 mixed |
 | all of that tools repo (3,123 functions) | over 300 s (it read untracked virtualenvs) | 6.5 s cold, 0.5 s warm |
-| a FastAPI + SQLAlchemy app (10,910 functions; 2026-11-21) | 124 spread (mostly framework words and type names), 380 mixed, 1,159 cycles | 40 spread (about 14 real: the Lakebase connection built in 8 scripts and 5 notebooks beside the app's own connection module, engines made in 9 files, two Jira clients, Google auth, the corpus-policy readers; about 13 plausible; about 13 weak, mostly a server and its client naming one route), 13 mixed, 1 cycle; 31 s cold |
+| a web app with its scripts and notebooks (about 11,000 functions; 2026-11-21) | 124 spread (mostly framework words and type names), 380 mixed, 1,159 cycles | 40 spread (about 14 real: one database connection built in 8 scripts and 5 notebooks beside the app's own connection module, engines made in 9 files, two clients for one issue tracker, sign-in code, the policy readers; about 13 plausible; about 13 weak, mostly a server and its client naming one route), 13 mixed, 1 cycle; 31 s cold |
 
 **The nudge, replayed over history** (`replay.py run <repo>` writes each past commit's files in order onto its parent,
 as a session would, and records what the hook would have said; `replay.py score` reads it):
